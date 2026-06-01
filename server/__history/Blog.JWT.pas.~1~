@@ -1,0 +1,104 @@
+unit Blog.JWT;
+
+interface
+
+uses
+  mormot.core.base,
+  mormot.core.data,
+  mormot.core.json,
+  mormot.core.rtti,
+  mormot.crypt.core,
+  mormot.crypt.jwt,
+  Blog.Model;
+
+type
+  /// <summary>JWT claims for blog user</summary>
+  TBlogJWT = class(TJwtAbstract)
+  private
+    fUserID: TID;
+    fUsername: RawUTF8;
+    fRole: RawUTF8;
+  protected
+    procedure SetClaims(const data: RawUTF8); override;
+    function GetClaims: RawUTF8; override;
+  public
+    /// <summary>Initialize JWT with secret key</summary>
+    constructor Create(const aSecret: RawUTF8); reintroduce;
+    /// <summary>Generate JWT token for user</summary>
+    function GenerateToken(User: TUser): RawUTF8;
+    /// <summary>Verify and decode JWT token</summary>
+    function VerifyToken(const Token: RawUTF8; out UserID: TID;
+      out Username: RawUTF8): Boolean;
+    /// <summary>User ID from JWT</summary>
+    property UserID: TID read fUserID write fUserID;
+    /// <summary>Username from JWT</summary>
+    property Username: RawUTF8 read fUsername write fUsername;
+    /// <summary>User role from JWT</summary>
+    property Role: RawUTF8 read fRole write fRole;
+  end;
+
+implementation
+
+{ TBlogJWT }
+
+constructor TBlogJWT.Create(const aSecret: RawUTF8);
+begin
+  inherited Create(aSecret, 3600, [jrcIssuer, jrcExpirationTime, jrcIssuedAt]);
+  Algorithm := jwtHS256;
+  Audience := 'blog-server';
+  Issuer := 'blog-server';
+end;
+
+procedure TBlogJWT.SetClaims(const data: RawUTF8);
+var
+  Claims: TDocVariantData;
+begin
+  Claims.InitJSON(data, JSON_FAST);
+  fUserID := Claims.I['user_id'];
+  fUsername := Claims.U['username'];
+  fRole := Claims.U['role'];
+end;
+
+function TBlogJWT.GetClaims: RawUTF8;
+begin
+  with TDocVariantData(_Safe(Result)^) do
+  begin
+    InitFast;
+    AddValue('user_id', fUserID);
+    AddValue('username', fUsername);
+    AddValue('role', fRole);
+  end;
+end;
+
+function TBlogJWT.GenerateToken(User: TUser): RawUTF8;
+begin
+  fUserID := User.ID;
+  fUsername := User.Username;
+  fRole := 'user'; // Default role
+
+  // Admin check
+  if User.Username = 'admin' then
+    fRole := 'admin';
+
+  Result := Compute([], []);
+end;
+
+function TBlogJWT.VerifyToken(const Token: RawUTF8; out UserID: TID;
+  out Username: RawUTF8): Boolean;
+var
+  Claims: RawUTF8;
+begin
+  Result := Verify(Token, Claims);
+  if Result then
+  begin
+    UserID := fUserID;
+    Username := fUsername;
+  end
+  else
+  begin
+    UserID := 0;
+    Username := '';
+  end;
+end;
+
+end.

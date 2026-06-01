@@ -1,0 +1,105 @@
+﻿unit Blog.Model;
+
+interface
+
+uses
+  mormot.core.base,
+  mormot.orm.core,
+  mormot.orm.storage;
+
+type
+  /// <summary>用户模型</summary>
+  TUser = class(TOrm)
+  private
+    fUsername: RawUTF8;
+    fPassword: RawUTF8;
+    fEmail: RawUTF8;
+    fCreatedAt: TDateTime;
+  published
+    /// <summary>用户名</summary>
+    property Username: RawUTF8 index 50 read fUsername write fUsername;
+    /// <summary>密码哈希</summary>
+    property Password: RawUTF8 index 64 read fPassword write fPassword;
+    /// <summary>邮箱</summary>
+    property Email: RawUTF8 index 100 read fEmail write fEmail;
+    /// <summary>创建时间</summary>
+    property CreatedAt: TDateTime read fCreatedAt write fCreatedAt;
+  public
+    /// <summary>初始化表结构</summary>
+    class procedure InitializeTable(const Server: IRestOrmServer; const FieldName: RawUTF8;
+      Options: TOrmInitializeTableOptions); override;
+  end;
+
+  /// <summary>博客文章模型</summary>
+  TBlogPost = class(TOrm)
+  private
+    fTitle: RawUTF8;
+    fContent: RawUTF8;
+    fSummary: RawUTF8;
+    fAuthor: RawUTF8;
+    fPublished: Boolean;
+    fCreatedAt: TDateTime;
+    fUpdatedAt: TDateTime;
+  published
+    /// <summary>文章标题</summary>
+    property Title: RawUTF8 index 200 read fTitle write fTitle;
+    /// <summary>文章内容</summary>
+    property Content: RawUTF8 read fContent write fContent;
+    /// <summary>文章摘要</summary>
+    property Summary: RawUTF8 index 500 read fSummary write fSummary;
+    /// <summary>作者</summary>
+    property Author: RawUTF8 index 100 read fAuthor write fAuthor;
+    /// <summary>是否发布</summary>
+    property Published: Boolean read fPublished write fPublished;
+    /// <summary>创建时间</summary>
+    property CreatedAt: TDateTime read fCreatedAt write fCreatedAt;
+    /// <summary>更新时间</summary>
+    property UpdatedAt: TDateTime read fUpdatedAt write fUpdatedAt;
+  end;
+
+  /// <summary>评论模型</summary>
+  TComment = class(TOrm)
+  private
+    fPostID: TID;
+    fAuthorName: RawUTF8;
+    fAuthorEmail: RawUTF8;
+    fContent: RawUTF8;
+    fCreatedAt: TDateTime;
+    fApproved: Boolean;
+  published
+    /// <summary>关联的文章ID</summary>
+    property PostID: TID read fPostID write fPostID;
+    /// <summary>评论者姓名</summary>
+    property AuthorName: RawUTF8 index 50 read fAuthorName write fAuthorName;
+    /// <summary>评论者邮箱</summary>
+    property AuthorEmail: RawUTF8 index 100 read fAuthorEmail write fAuthorEmail;
+    /// <summary>评论内容</summary>
+    property Content: RawUTF8 read fContent write fContent;
+    /// <summary>创建时间</summary>
+    property CreatedAt: TDateTime read fCreatedAt write fCreatedAt;
+    /// <summary>是否批准</summary>
+    property Approved: Boolean read fApproved write fApproved;
+  end;
+
+implementation
+
+uses
+  mormot.db.core;
+
+{ TUser }
+
+class procedure TUser.InitializeTable(const Server: IRestOrmServer;
+  const FieldName: RawUTF8; Options: TOrmInitializeTableOptions);
+begin
+  inherited InitializeTable(Server, FieldName, Options);
+  // 为用户名添加唯一索引
+  Server.CreateSQLIndex(TUser, 'UsernameIndex', 'Username', true);
+  // 为邮箱添加索引
+  Server.CreateSQLIndex(TUser, 'EmailIndex', 'Email', false);
+end;
+
+initialization
+  // 注册ORM模型
+  TOrmModel.RegisterRecordType([TUser, TBlogPost, TComment]);
+
+end.

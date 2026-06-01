@@ -1,0 +1,62 @@
+﻿unit Blog.Model;
+
+interface
+
+uses
+  mormot.core.base,
+  mormot.orm.core;
+
+type
+  { TUser - 用户表 }
+  TUser = class(TOrm)
+  private
+    fUsername: RawUTF8;
+    fPassword: RawUTF8;
+    fEmail: RawUTF8;
+  published
+    property Username: RawUTF8 read fUsername write fUsername;
+    property Password: RawUTF8 read fPassword write fPassword;
+    property Email: RawUTF8 read fEmail write fEmail;
+  end;
+
+  { TBlogPost - 博客文章表 }
+  TBlogPost = class(TOrm)
+  private
+    fTitle: RawUTF8;
+    fContent: RawUTF8;
+    fSummary: RawUTF8;
+    fAuthor: RawUTF8;
+    fPublished: Boolean;
+    fCreatedAt: TDateTime;
+    fUpdatedAt: TDateTime;
+  published
+    property Title: RawUTF8 read fTitle write fTitle;
+    property Content: RawUTF8 read fContent write fContent;
+    property Summary: RawUTF8 read fSummary write fSummary;
+    property Author: RawUTF8 read fAuthor write fAuthor;
+    property Published: Boolean read fPublished write fPublished;
+    property CreatedAt: TDateTime read fCreatedAt write fCreatedAt;
+    property UpdatedAt: TDateTime read fUpdatedAt write fUpdatedAt;
+  end;
+
+  { TComment - 评论表 }
+  TComment = class(TOrm)
+  private
+    fPostID: TID;
+    fAuthorName: RawUTF8;
+    fAuthorEmail: RawUTF8;
+    fContent: RawUTF8;
+    fCreatedAt: TDateTime;
+    fApproved: Boolean;
+  published
+    property PostID: TID read fPostID write fPostID;
+    property AuthorName: RawUTF8 read fAuthorName write fAuthorName;
+    property AuthorEmail: RawUTF8 read fAuthorEmail write fAuthorEmail;
+    property Content: RawUTF8 read fContent write fContent;
+    property CreatedAt: TDateTime read fCreatedAt write fCreatedAt;
+    property Approved: Boolean read fApproved write fApproved;
+  end;
+
+implementation
+
+end.

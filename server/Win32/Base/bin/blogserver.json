@@ -1,0 +1,1 @@
+{"Port":"8080","DatabaseFile":"blog.db3","JWTSecret":"D260D22C-0E20-4B2F-8DE1-87BCEA08D316","JWTExpirationMinutes":60,"EnableCORS":true,"EnableWebSocket":true,"LogLevel":3,"CreateDefaultAdmin":true}

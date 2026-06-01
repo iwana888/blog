@@ -1,0 +1,358 @@
+﻿unit Blog.Service;
+
+interface
+
+uses
+  System.SysUtils,
+  mormot.core.base,
+  mormot.core.data,
+  mormot.core.json,
+  mormot.core.interfaces,
+  mormot.orm.core,
+  mormot.rest.core,
+  mormot.rest.server,
+  mormot.core.text,
+  mormot.core.os,
+  Blog.Model,
+  Blog.JWT;
+
+type
+  /// <summary>博客服务接口</summary>
+  IBlogService = interface(IInvokable)
+    ['{B8F5E3D2-1A4C-4B8E-9D6F-3C2A5B7D8E9F}']
+
+    /// <summary>用户登录</summary>
+    function Login(const Username, Password: RawUTF8): RawUTF8;
+
+    /// <summary>验证JWT令牌</summary>
+    function VerifyToken(const Token: RawUTF8): RawUTF8;
+
+    /// <summary>获取文章列表</summary>
+    function GetPosts(const PublishedOnly: Boolean = True): RawJSON;
+
+    /// <summary>获取单篇文章</summary>
+    function GetPost(ID: TID): TBlogPost;
+
+    /// <summary>创建文章</summary>
+    function CreatePost(const Token, Title, Content, Summary, Author: RawUTF8;
+      Published: Boolean): TID;
+
+    /// <summary>更新文章</summary>
+    function UpdatePost(const Token: RawUTF8; ID: TID;
+      const Title, Content, Summary, Author: RawUTF8; Published: Boolean): Boolean;
+
+    /// <summary>删除文章</summary>
+    function DeletePost(const Token: RawUTF8; ID: TID): Boolean;
+
+    /// <summary>获取文章评论</summary>
+    function GetComments(PostID: TID): RawJSON;
+
+    /// <summary>创建评论</summary>
+    function CreateComment(PostID: TID; const AuthorName, AuthorEmail, Content: RawUTF8): TID;
+
+    /// <summary>批准评论</summary>
+    function ApproveComment(const Token: RawUTF8; ID: TID): Boolean;
+
+    /// <summary>删除评论</summary>
+    function DeleteComment(const Token: RawUTF8; ID: TID): Boolean;
+
+    /// <summary>刷新令牌</summary>
+    function RefreshToken(const Token: RawUTF8): RawUTF8;
+  end;
+
+  /// <summary>博客服务实现</summary>
+  TBlogService = class(TInterfacedObject, IBlogService)
+  private
+    fServer: TRestServer;
+    fJWT: TBlogJWT;
+    function GetUserID(const Username: RawUTF8): TID;
+    function GetUser(const Username: RawUTF8): TUser;
+    function VerifyUserToken(const Token: RawUTF8; out UserID: TID;
+      out Username: RawUTF8): Boolean;
+  public
+    constructor Create(Server: TRestServer);
+    destructor Destroy; override;
+
+    function Login(const Username, Password: RawUTF8): RawUTF8;
+    function VerifyToken(const Token: RawUTF8): RawUTF8;
+    function GetPosts(const PublishedOnly: Boolean = True): RawJSON;
+    function GetPost(ID: TID): TBlogPost;
+    function CreatePost(const Token, Title, Content, Summary, Author: RawUTF8;
+      Published: Boolean): TID;
+    function UpdatePost(const Token: RawUTF8; ID: TID;
+      const Title, Content, Summary, Author: RawUTF8; Published: Boolean): Boolean;
+    function DeletePost(const Token: RawUTF8; ID: TID): Boolean;
+    function GetComments(PostID: TID): RawJSON;
+    function CreateComment(PostID: TID; const AuthorName, AuthorEmail, Content: RawUTF8): TID;
+    function ApproveComment(const Token: RawUTF8; ID: TID): Boolean;
+    function DeleteComment(const Token: RawUTF8; ID: TID): Boolean;
+    function RefreshToken(const Token: RawUTF8): RawUTF8;
+  end;
+
+implementation
+
+{ TBlogService }
+
+constructor TBlogService.Create(Server: TRestServer);
+begin
+  inherited Create;
+  fServer := Server;
+  // 创建JWT实例
+  fJWT := TBlogJWT.Create('YourVeryLongAndSecureSecretKeyForHS256AlgorithmHere');
+end;
+
+destructor TBlogService.Destroy;
+begin
+  fJWT.Free;
+  inherited;
+end;
+
+function TBlogService.GetUserID(const Username: RawUTF8): TID;
+begin
+  Result := fServer.Orm.OneFieldValueInt64(TUser, 'ID',
+    FormatUTF8('Username=?', [], [Username]));
+end;
+
+function TBlogService.GetUser(const Username: RawUTF8): TUser;
+var
+  UserID: TID;
+begin
+  Result := nil;
+  UserID := GetUserID(Username);
+  if UserID > 0 then
+  begin
+    Result := TUser.Create;
+    if not fServer.Orm.Retrieve(UserID, Result) then
+      FreeAndNil(Result);
+  end;
+end;
+
+function TBlogService.VerifyUserToken(const Token: RawUTF8; out UserID: TID;
+  out Username: RawUTF8): Boolean;
+begin
+  Result := fJWT.VerifyToken(Token, UserID, Username);
+end;
+
+function TBlogService.Login(const Username, Password: RawUTF8): RawUTF8;
+var
+  User: TUser;
+begin
+  Result := '';
+
+  // 获取用户
+  User := GetUser(Username);
+  if not Assigned(User) then
+    Exit;
+
+  try
+    // 验证密码（简化版 - 实际应用应该使用哈希）
+    if User.Password = Password then
+    begin
+      // 生成JWT令牌
+      Result := fJWT.GenerateToken(User);
+    end;
+  finally
+    User.Free;
+  end;
+end;
+
+function TBlogService.VerifyToken(const Token: RawUTF8): RawUTF8;
+var
+  UserID: TID;
+  Username: RawUTF8;
+  Valid: Boolean;
+begin
+  Valid := fJWT.VerifyToken(Token, UserID, Username);
+  if Valid then
+    Result := FormatUTF8('{"valid":true,"user_id":%,"username":"%"}', [UserID, Username])
+  else
+    Result := '{"valid":false,"error":"Invalid or expired token"}';
+end;
+
+function TBlogService.RefreshToken(const Token: RawUTF8): RawUTF8;
+var
+  UserID: TID;
+  Username: RawUTF8;
+  User: TUser;
+begin
+  Result := '';
+
+  // 验证旧令牌
+  if not VerifyUserToken(Token, UserID, Username) then
+    Exit;
+
+  // 获取用户信息
+  User := GetUser(Username);
+  if not Assigned(User) then
+    Exit;
+
+  try
+    // 生成新令牌
+    Result := fJWT.GenerateToken(User);
+  finally
+    User.Free;
+  end;
+end;
+
+function TBlogService.GetPosts(const PublishedOnly: Boolean): RawJSON;
+begin
+  if PublishedOnly then
+    Result := fServer.Orm.RetrieveListJson(TBlogPost, 'Published=1')
+  else
+    Result := fServer.Orm.RetrieveListJson(TBlogPost, '');
+end;
+
+function TBlogService.GetPost(ID: TID): TBlogPost;
+begin
+  if ID = 0 then
+    Exit(nil);
+
+  Result := TBlogPost.Create;
+  if not fServer.Orm.Retrieve(ID, Result) then
+  begin
+    FreeAndNil(Result);
+  end;
+end;
+
+function TBlogService.CreatePost(const Token, Title, Content, Summary, Author: RawUTF8;
+  Published: Boolean): TID;
+var
+  UserID: TID;
+  Username: RawUTF8;
+  Post: TBlogPost;
+begin
+  Result := 0;
+
+  // 验证令牌
+  if not VerifyUserToken(Token, UserID, Username) then
+    Exit;
+
+  Post := TBlogPost.Create;
+  try
+    Post.Title := Title;
+    Post.Content := Content;
+    Post.Summary := Summary;
+    Post.Author := Author;
+    Post.Published := Published;
+    Post.CreatedAt := NowUTC;
+    Post.UpdatedAt := Post.CreatedAt;
+
+    Result := fServer.Orm.Add(Post, True);
+  finally
+    Post.Free;
+  end;
+end;
+
+function TBlogService.UpdatePost(const Token: RawUTF8; ID: TID;
+  const Title, Content, Summary, Author: RawUTF8; Published: Boolean): Boolean;
+var
+  UserID: TID;
+  Username: RawUTF8;
+  Post: TBlogPost;
+begin
+  Result := False;
+
+  // 验证令牌
+  if not VerifyUserToken(Token, UserID, Username) then
+    Exit;
+
+  if ID = 0 then
+    Exit;
+
+  Post := TBlogPost.Create;
+  try
+    if fServer.Orm.Retrieve(ID, Post) then
+    begin
+      Post.Title := Title;
+      Post.Content := Content;
+      Post.Summary := Summary;
+      Post.Author := Author;
+      Post.Published := Published;
+      Post.UpdatedAt := NowUTC;
+
+      Result := fServer.Orm.Update(Post);
+    end;
+  finally
+    Post.Free;
+  end;
+end;
+
+function TBlogService.DeletePost(const Token: RawUTF8; ID: TID): Boolean;
+var
+  UserID: TID;
+  Username: RawUTF8;
+begin
+  // 验证令牌
+  if not VerifyUserToken(Token, UserID, Username) then
+    Exit(False);
+
+  Result := fServer.Orm.Delete(TBlogPost, ID);
+end;
+
+function TBlogService.GetComments(PostID: TID): RawJSON;
+begin
+  Result := fServer.Orm.RetrieveListJson(TComment,
+    FormatUTF8('PostID=? AND Approved=1', [PostID]));
+end;
+
+function TBlogService.CreateComment(PostID: TID; const AuthorName, AuthorEmail, Content: RawUTF8): TID;
+var
+  Comment: TComment;
+begin
+  Result := 0;
+
+  Comment := TComment.Create;
+  try
+    Comment.PostID := PostID;
+    Comment.AuthorName := AuthorName;
+    Comment.AuthorEmail := AuthorEmail;
+    Comment.Content := Content;
+    Comment.CreatedAt := NowUTC;
+    Comment.Approved := True; // 自动批准
+
+    Result := fServer.Orm.Add(Comment, True);
+  finally
+    Comment.Free;
+  end;
+end;
+
+function TBlogService.ApproveComment(const Token: RawUTF8; ID: TID): Boolean;
+var
+  UserID: TID;
+  Username: RawUTF8;
+  Comment: TComment;
+begin
+  Result := False;
+
+  // 验证令牌（需要管理员权限）
+  if not VerifyUserToken(Token, UserID, Username) then
+    Exit;
+
+  if ID = 0 then
+    Exit;
+
+  Comment := TComment.Create;
+  try
+    if fServer.Orm.Retrieve(ID, Comment) then
+    begin
+      Comment.Approved := True;
+      Result := fServer.Orm.Update(Comment);
+    end;
+  finally
+    Comment.Free;
+  end;
+end;
+
+function TBlogService.DeleteComment(const Token: RawUTF8; ID: TID): Boolean;
+var
+  UserID: TID;
+  Username: RawUTF8;
+begin
+  // 验证令牌（需要管理员权限）
+  if not VerifyUserToken(Token, UserID, Username) then
+    Exit(False);
+
+  Result := fServer.Orm.Delete(TComment, ID);
+end;
+
+end.
